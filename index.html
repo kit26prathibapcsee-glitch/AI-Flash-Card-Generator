@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Flashcard Generator - Prototype</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:"Times New Roman",Times,serif;background:#f3f5fb;color:#1d2433}
+header{background:#27407a;color:#fff;padding:14px 28px;display:flex;justify-content:space-between;align-items:center}
+header h1{margin:0;font-size:22px}header span{font-size:13px;opacity:.85}
+main{display:grid;grid-template-columns:380px 1fr;gap:20px;padding:20px 28px;max-width:1200px;margin:auto}
+.panel{background:#fff;border-radius:10px;padding:16px;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+h2{margin:0 0 10px;font-size:17px}
+textarea{width:100%;height:250px;font:14px "Times New Roman",serif;padding:8px;border:1px solid #b7c0d8;border-radius:6px;resize:vertical}
+button{background:#27407a;color:#fff;border:0;border-radius:6px;padding:9px 14px;font:14px "Times New Roman",serif;cursor:pointer;margin:8px 6px 0 0}
+button.alt{background:#e8ecf7;color:#27407a}
+.stats{display:flex;gap:10px;margin-bottom:14px}.stat{flex:1;background:#eef2fb;border-radius:8px;padding:10px;text-align:center}
+.stat b{display:block;font-size:22px;color:#27407a}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.card{background:#fff;border:1px solid #d5dcef;border-radius:10px;padding:14px;min-height:130px;cursor:pointer;position:relative}
+.card .q{font-weight:bold;font-size:14.5px;margin:20px 0 8px}.card .a{font-size:14px;color:#1b6b3a;display:none;border-top:1px dashed #b7c0d8;padding-top:8px}
+.card.open .a{display:block}.tag{position:absolute;top:10px;left:12px;font-size:11px;padding:2px 8px;border-radius:10px;color:#fff}
+.t1{background:#3c9d5d}.t2{background:#d99a1f}.t3{background:#c4473a}.kind{position:absolute;top:10px;right:12px;font-size:11px;color:#667}
+#study{display:none;text-align:center}.big{background:#eef2fb;border-radius:10px;padding:24px;margin:10px 0;font-size:18px;min-height:90px}
+.rate button{width:42px;margin:4px}
+</style></head><body>
+<header><h1>AI Flashcard Generator</h1><span>Mini Project Prototype &middot; Web view of the C++ system</span></header>
+<main>
+<div class="panel"><h2>1. Paste study notes</h2>
+<textarea id="notes">Machine learning is a field of artificial intelligence that lets computers learn from data. Neural networks are models inspired by the human brain and used in machine learning. Training data is used to teach a model to recognize patterns in data. Overfitting happens when a model learns noise instead of useful patterns. Supervised learning uses labeled data to train a model for prediction tasks. A decision tree splits data into branches to reach a prediction in machine learning.</textarea>
+<button onclick="gen()">Generate Flashcards</button><button class="alt" onclick="csv()">Export CSV</button>
+<div style="font-size:12.5px;color:#556;margin-top:10px">Uses the same algorithm as the C++ program: sentence scoring, definition / fill-in-the-blank cards, difficulty grading and SM-2 scheduling.</div></div>
+<div>
+<div class="stats"><div class="stat"><b id="n">0</b>Cards</div><div class="stat"><b id="d">0</b>Definition</div><div class="stat"><b id="c">0</b>Fill-blank</div><div class="stat"><b id="due">0</b>Due today</div></div>
+<div class="panel"><h2>2. Generated deck <small style="font-weight:normal;color:#667">(click a card to flip)</small>
+<button class="alt" style="float:right;margin:-6px 0 0" onclick="startStudy()">Start Study (SM-2)</button></h2>
+<div class="cards" id="cards"></div>
+<div id="study"><div id="prog" style="color:#667"></div><div class="big" id="sq"></div><div class="big" id="sa" style="display:none;color:#1b6b3a"></div>
+<button id="show" onclick="reveal()">Show Answer</button><div class="rate" id="rate" style="display:none">Rate recall (0 = forgot, 5 = perfect):<br>
+<button onclick="rateIt(0)">0</button><button onclick="rateIt(1)">1</button><button onclick="rateIt(2)">2</button><button onclick="rateIt(3)">3</button><button onclick="rateIt(4)">4</button><button onclick="rateIt(5)">5</button></div></div>
+</div></div></main>
+<script>
+const STOP=new Set("the a an is are was were of to in on and or for with as by at from that this it its be been can which also into their these those has have had will such than then but not more most other some used".split(" "));
+let deck=[],day=0,queue=[],cur=null,scoreOK=0,scoreTot=0;
+const clean=w=>w.toLowerCase().replace(/[^a-z0-9]/g,"");
+function gen(){
+ const text=document.getElementById("notes").value;
+ const sents=text.split(/[.!?]+/).map(s=>s.trim().replace(/\s+/g," ")).filter(Boolean);
+ const tf={};sents.forEach(s=>s.split(" ").forEach(w=>{const c=clean(w);if(c.length>3&&!STOP.has(c))tf[c]=(tf[c]||0)+1}));
+ let sc=[];sents.forEach(s=>{const ws=s.split(" ");if(ws.length<6)return;let sum=0;ws.forEach(w=>{sum+=tf[clean(w)]||0});sc.push({s,score:sum/Math.sqrt(ws.length)})});
+ sc.sort((a,b)=>b.score-a.score);deck=[];
+ for(const it of sc.slice(0,15)){
+  const s=it.s,ls=s.toLowerCase();let card=null;
+  for(const d of [" is "," are "," refers to "," means "]){const p=ls.indexOf(d);
+   if(p>0&&s.slice(0,p).split(" ").length<=5){card={q:"What"+d.trimEnd()+" "+s.slice(0,p)+"?",a:s.slice(p+d.length),kind:"Definition"};break}}
+  if(!card){let key="",best=0;s.split(" ").forEach(w=>{const c=clean(w);if(tf[c]&&tf[c]>=best&&c.length>3){best=tf[c];key=c}});
+   if(!key)continue;card={q:"Fill in the blank: "+s.split(" ").map(w=>clean(w)===key?"_____":w).join(" "),a:key,kind:"Fill-blank"}}
+  const len=s.split(" ").length;card.diff=len<10?1:(len<18?2:3);card.ef=2.5;card.interval=0;card.reps=0;card.due=0;deck.push(card)}
+ render()}
+function render(){
+ document.getElementById("n").textContent=deck.length;
+ document.getElementById("d").textContent=deck.filter(c=>c.kind=="Definition").length;
+ document.getElementById("c").textContent=deck.filter(c=>c.kind!="Definition").length;
+ document.getElementById("due").textContent=deck.filter(c=>c.due<=day).length;
+ document.getElementById("cards").innerHTML=deck.map(c=>`<div class="card" onclick="this.classList.toggle('open')"><span class="tag t${c.diff}">${["","Easy","Medium","Hard"][c.diff]}</span><span class="kind">${c.kind}</span><div class="q">${c.q}</div><div class="a">${c.a}</div></div>`).join("")}
+function sm2(c,q){if(q<3){c.reps=0;c.interval=1}else{c.reps++;c.interval=c.reps==1?1:(c.reps==2?6:Math.round(c.interval*c.ef))}
+ c.ef=Math.max(1.3,c.ef+0.1-(5-q)*(0.08+(5-q)*0.02));c.due=day+c.interval}
+function startStudy(){queue=deck.filter(c=>c.due<=day);scoreOK=0;scoreTot=0;if(!queue.length)return;
+ document.getElementById("cards").style.display="none";document.getElementById("study").style.display="block";next()}
+function next(){if(!queue.length){document.getElementById("study").innerHTML=`<div class="big">Session score: ${scoreOK}/${scoreTot} (${Math.round(100*scoreOK/scoreTot)}%)</div><button onclick="location.reload()">Done</button>`;return}
+ cur=queue.shift();document.getElementById("prog").textContent=queue.length+" cards left";document.getElementById("sq").textContent=cur.q;
+ document.getElementById("sa").style.display="none";document.getElementById("rate").style.display="none";document.getElementById("show").style.display="inline-block"}
+function reveal(){const a=document.getElementById("sa");a.textContent=cur.a;a.style.display="block";document.getElementById("rate").style.display="block";document.getElementById("show").style.display="none"}
+function rateIt(r){scoreTot++;if(r>=3)scoreOK++;sm2(cur,r);next()}
+function csv(){let t="Question,Answer,Difficulty\n"+deck.map(c=>`"${c.q}","${c.a}",${c.diff}`).join("\n");
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download="deck.csv";a.click()}
+gen();document.querySelectorAll(".card")[2]?.classList.add("open");document.querySelectorAll(".card")[3]?.classList.add("open");
+</script></body></html>

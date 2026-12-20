@@ -1,0 +1,6 @@
+flashcard
+flashcard.exe
+*.o
+*.out
+deck.txt
+deck.csv
